@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Zombie Defense Game</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #3399FF; /* Düz mavi arka plan */
+      font-family: sans-serif;
+      touch-action: manipulation;
+    }
+
+    #game {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: linear-gradient(to top, #6e4b2c 30%, transparent 30%); /* Toprak zemin */
+    }
+
+    .zombie {
+      position: absolute;
+      width: 60px;
+      height: 60px;
+      background: url('https://emojicdn.elk.sh/🧟‍♂️') no-repeat center/contain;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .armored {
+      filter: grayscale(1);
+      border: 2px solid white;
+    }
+
+    #score, #lives, #wave-info {
+      position: absolute;
+      color: white;
+      font-size: 20px;
+      padding: 10px;
+      z-index: 10;
+    }
+
+    #score {
+      top: 10px;
+      right: 10px;
+    }
+
+    #lives {
+      top: 10px;
+      left: 10px;
+    }
+
+    #wave-info {
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+    }
+
+    #game-over {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 32px;
+      color: red;
+      display: none;
+      z-index: 20;
+    }
+
+    .cannon {
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 80px;
+      height: 80px;
+      background: url('https://i.ibb.co/Y82Krff/turret.png') no-repeat center/contain;
+      z-index: 5;
+    }
+
+    .bullet {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: yellow;
+      border-radius: 50%;
+      z-index: 4;
+    }
+
+    #copyright {
+      position: absolute;
+      bottom: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 14px;
+      user-select: none;
+      pointer-events: none;
+      z-index: 15;
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <div id="score">Score: 0</div>
+    <div id="lives">Lives: 3</div>
+    <div id="wave-info"></div>
+    <div id="game-over">Game Over!</div>
+    <div id="copyright">© Efe Berk Ural</div>
+  </div>
+
+  <script>
+    const game = document.getElementById('game');
+    const scoreDisplay = document.getElementById('score');
+    const livesDisplay = document.getElementById('lives');
+    const waveInfo = document.getElementById('wave-info');
+    const gameOverDisplay = document.getElementById('game-over');
+
+    let score = 0;
+    let lives = 3;
+    let zombieId = 0;
+    let zombieCount = 0;
+    let waveNumber = 1;
+    let isWaiting = false;
+    let cannonPlaced = false;
+
+    let speedMultiplier = 1;
+
+    const spawnLoop = setInterval(() => {
+      if (!isWaiting) {
+        for (let i = 0; i < 3; i++) spawnZombie();
+      }
+    }, 1000);
+
+    function spawnZombie() {
+      const zombie = document.createElement('div');
+      zombie.className = 'zombie';
+      zombie.style.left = window.innerWidth + 'px';
+      zombie.style.bottom = Math.random() * (window.innerHeight - 80) + 'px';
+      zombie.dataset.id = zombieId++;
+      zombie.dataset.health = waveNumber >= 2 ? 2 : 1;
+
+      if (waveNumber >= 2) zombie.classList.add('armored');
+
+      game.appendChild(zombie);
+
+      let position = window.innerWidth;
+      const speed = 2 * speedMultiplier;
+
+      const move = setInterval(() => {
+        position -= speed;
+        zombie.style.left = position + 'px';
+
+        if (position < -60) {
+          clearInterval(move);
+          if (game.contains(zombie)) {
+            game.removeChild(zombie);
+            lives--;
+            updateLives();
+          }
+        }
+      }, 16);
+
+      zombie.addEventListener('click', () => {
+        let health = parseInt(zombie.dataset.health);
+        health -= 1;
+        if (health <= 0) {
+          clearInterval(move);
+          if (game.contains(zombie)) {
+            game.removeChild(zombie);
+            score++;
+            updateScore();
+            zombieCount++;
+            checkWaveProgression();
+          }
+        } else {
+          zombie.dataset.health = health;
+          zombie.style.opacity = health === 1 ? '0.6' : '1';
+        }
+      });
+    }
+
+    function checkWaveProgression() {
+      if (waveNumber === 1 && zombieCount === 20) {
+        nextWave(2);
+      }
+      if (waveNumber === 2 && zombieCount === 50) {
+        nextWave(3);
+      }
+    }
+
+    function nextWave(next) {
+      isWaiting = true;
+      waveInfo.textContent = `Next wave in 5...`;
+      let timeLeft = 5;
+      const countdown = setInterval(() => {
+        timeLeft--;
+        waveInfo.textContent = `Next wave in ${timeLeft}...`;
+        if (timeLeft <= 0) {
+          clearInterval(countdown);
+          waveNumber = next;
+          speedMultiplier += 0.5;
+          waveInfo.textContent = `Wave ${waveNumber}`;
+          setTimeout(() => waveInfo.textContent = '', 2000);
+          isWaiting = false;
+          if (waveNumber === 3 && !cannonPlaced) {
+            placeCannon();
+          }
+        }
+      }, 1000);
+    }
+
+    function placeCannon() {
+      const cannon = document.createElement('div');
+      cannon.className = 'cannon';
+      game.appendChild(cannon);
+      cannonPlaced = true;
+
+      setInterval(() => {
+        const bullet = document.createElement('div');
+        bullet.className = 'bullet';
+        bullet.style.left = cannon.offsetLeft + 35 + 'px';
+        bullet.style.bottom = '70px';
+        game.appendChild(bullet);
+
+        let bulletX = cannon.offsetLeft + 35;
+        const interval = setInterval(() => {
+          bulletX += 10;
+          bullet.style.left = bulletX + 'px';
+
+          document.querySelectorAll('.zombie').forEach(z => {
+            const zRect = z.getBoundingClientRect();
+            const bRect = bullet.getBoundingClientRect();
+            if (bRect.left > zRect.left && bRect.left < zRect.right &&
+                bRect.top > zRect.top && bRect.bottom < zRect.bottom) {
+              let health = parseInt(z.dataset.health);
+              health -= 1;
+              if (health <= 0) {
+                if (game.contains(z)) game.removeChild(z);
+                score++;
+                updateScore();
+                zombieCount++;
+                checkWaveProgression();
+              } else {
+                z.dataset.health = health;
+                z.style.opacity = health === 1 ? '0.6' : '1';
+              }
+              clearInterval(interval);
+              if (game.contains(bullet)) game.removeChild(bullet);
+            }
+          });
+
+          if (bulletX > window.innerWidth) {
+            clearInterval(interval);
+            if (game.contains(bullet)) game.removeChild(bullet);
+          }
+        }, 30);
+      }, 1000);
+    }
+
+    function updateScore() {
+      scoreDisplay.textContent = `Score: ${score}`;
+    }
+
+    function updateLives() {
+      livesDisplay.textContent = `Lives: ${lives}`;
+      if (lives <= 0) {
+        endGame();
+      }
+    }
+
+    function endGame() {
+      gameOverDisplay.style.display = 'block';
+      clearInterval(spawnLoop);
+    }
+  </script>
+</body>
+</html>
